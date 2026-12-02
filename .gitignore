@@ -130,6 +130,7 @@ dmypy.json
 
 # AoC input files
 input.py
+input.ts
 input
 
 # Setup
@@ -137,3 +138,6 @@ input
 
 # golang
 vendor/
+
+# typescript
+node_modules
