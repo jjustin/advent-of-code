@@ -1,4 +1,4 @@
-import { log } from "console";
+import { dir, log } from "console";
 import { input } from "./input";
 
 type Grid = {
@@ -77,181 +77,104 @@ const solve = (inputGrid: Grid, completeGrid = false): number => {
   } while (foundAtLeastOne);
 
   if (completeGrid) {
-    return printTime(complete(grid));
+    if (!complete(grid)) {
+      throw "no solution found"
+    }
+    return printTime(grid);
   }
 
   return printTime(grid);
 };
 
-type Cluster = [number, number][];
+type Direction = "top" | "bottom" | "left" | "right";
 
-const complete = (grid: Grid): Grid => {
-  const cluster: Cluster = [];
-
-  for (const [ix, line] of Object.entries(grid)) {
-    const i = parseInt(ix);
-    for (const [jx, ch] of Object.entries(line)) {
-      const j = parseInt(jx);
-
-      if (ch != ".") {
-        continue;
-      }
-
-      cluster.push([i,j])
-    }
-  }
-
-  completeCluster(grid, cluster);
-
-  return grid;
+const directions: { [ix: string]: { [ix: string]: [number, number, Direction] } } = {
+  "|": { top: [1, 0, "top"], bottom: [-1, 0, "bottom"] },
+  "-": { left: [0, 1, "left"], right: [0, -1, "right"] },
+  "J": { top: [0, -1, "right"], left: [-1, 0, "bottom"] },
+  "L": { top: [0, 1, "left"], right: [-1, 0, "bottom"] },
+  "7": { bottom: [0, -1, "right"], left: [1, 0, "top"] },
+  "F": { bottom: [0, 1, "left"], right: [1, 0, "top"] },
 };
 
+const moves = { top: [-1, 0], bottom: [1, 0], left: [0, -1], right: [0, 1] }
 
-const completeCluster = (grid: Grid, cluster: Cluster, clusterIx = 0): boolean => {
-  const [i, j] = cluster[clusterIx] as [number, number];
+const opposite = {top:"bottom", bottom:"top", left:"right", right: "left"}
 
-  const upConnects = "|7F.".split("");
-  const downConnects = "|JL.".split("");
-  const leftConnects = "-LF.".split("");
-  const rightConnects = "-J7.".split("");
-
-  const upNotConnects = [..."-JL#.".split(""), undefined];
-  const downNotConnects = [..."-F7#.".split(""), undefined];
-  const leftNotConnects = [..."|J7#.".split(""), undefined];
-  const rightNotConnects = [..."|LF#.".split(""), undefined];
-
-  const defs = {
-    "|": {
-      up: upConnects,
-      down: downConnects,
-      left: leftNotConnects,
-      right: rightNotConnects,
-    },
-    "-": {
-      up: upNotConnects,
-      down: downNotConnects,
-      left: leftConnects,
-      right: rightConnects,
-    },
-    J: {
-      up: upConnects,
-      down: downNotConnects,
-      left: leftConnects,
-      right: rightNotConnects,
-    },
-    L: {
-      up: upConnects,
-      down: downNotConnects,
-      left: leftNotConnects,
-      right: rightConnects,
-    },
-    "7": {
-      up: upNotConnects,
-      down: downConnects,
-      left: leftConnects,
-      right: rightNotConnects,
-    },
-    F: {
-      up: upNotConnects,
-      down: downConnects,
-      left: leftNotConnects,
-      right: rightConnects,
-    },
-  };
-
-  for (const ch of "|-JL7F".split("")) {
-    const c = ch as "|" | "-" | "J" | "L" | "7" | "F";
-    const def = defs[c];
-    const matches = [
-      def.up.includes(grid[i - 1]?.[j]),
-      def.down.includes(grid[i + 1]?.[j]),
-      def.left.includes(grid[i]?.[j - 1]),
-      def.right.includes(grid[i]?.[j + 1]),
-    ];
-
-    if (matches.some((v) => !v)) {
-      continue;
+const complete = (grid: Grid, i: number = 0, j:number = 1, sourceDirection: Direction = "left", depth = 1 ): boolean => {
+  if (i == 0 && j == 0) {
+    if (sourceDirection != "bottom") {
+      throw "shouldn't be here"
     }
 
-    grid[i][j] = ch;
+    const completeBlocks = Object.values(grid).reduce(
+      (sum, line) => sum + Object.values(line).reduce(
+        (sum2, ch) => sum2 += ch == "." || ch == "#" ? 0 : 1 , 0
+      )
+    , 0)
+    return completeBlocks == depth
+  }
 
-    const len = loopLength(grid, i, j);
-    if (len != 0) {
-      if (len == countPipeCells(grid)) {
-        return true
+  if (grid[i]?.[j] == "#" || grid[i]?.[j] == undefined) {
+    return false
+  }
+
+  if (grid[i][j] != ".") {
+    const nextDirection = directions[grid[i][j]][sourceDirection]
+    if (nextDirection === undefined) {
+      return false
+    }
+    return complete(grid, i + nextDirection[0], j + nextDirection[1], nextDirection[2], depth + 1)
+  }
+
+  for (const next of Object.keys(directions)) {
+    const nextDirection = directions[next][sourceDirection]
+    if (nextDirection === undefined) {
+      continue
+    }
+
+    let breaksNeigbours = false
+    for (const [direction, [dx, dy]] of Object.entries(moves)) {
+      if (direction == sourceDirection || direction == opposite[nextDirection[2]]) {
+        continue
       }
-      continue;
+      const neighbour = grid[i + dx]?.[j + dy]
+      if (neighbour == undefined || directions[neighbour] == undefined) {
+        continue
+      }
+
+      if (opposite[direction] in directions[neighbour]) {
+        breaksNeigbours = true
+        break
+      }
     }
 
-    if (completeCluster(grid, cluster, clusterIx+1)) {
-      return true;
+    if (breaksNeigbours) {
+      continue
+    }
+
+    grid[i][j] = next
+
+    if (complete(grid, i + nextDirection[0], j + nextDirection[1], nextDirection[2], depth + 1)) {
+      return true
     }
   }
 
-  grid[i][j] = ".";
+  grid[i][j] = "."
+  
   return false;
 };
 
-const loopLength = (grid: Grid, a: number, b: number): number => {
-  type Direction = "top" | "bottom" | "left" | "right";
-
-  const directions: { [ix: string]: { [ix: string]: [number, number, Direction] } } = {
-    "|": { top: [1, 0, "top"], bottom: [-1, 0, "bottom"] },
-    "-": { left: [0, 1, "left"], right: [0, -1, "right"] },
-    "J": { top: [0, -1, "right"], left: [-1, 0, "bottom"] },
-    "L": { top: [0, 1, "left"], right: [-1, 0, "bottom"] },
-    "7": { bottom: [0, -1, "right"], left: [1, 0, "top"] },
-    "F": { bottom: [0, 1, "left"], right: [1, 0, "top"] },
-  };
-
-  const startA = a;
-  const startB = b;
-
-  const startCell = grid[a]?.[b];
-  if (!startCell || !directions[startCell]) {
-    return 0;
-  }
-
-  let comingFrom = Object.keys(directions[startCell])[0];
-  let count = 0;
-
-  do {
-    if (grid[a]?.[b] == ".") {
-      return 0;
-    }
-
-    const [ax, bx, newComingFrom] = directions[grid[a]?.[b]]?.[comingFrom];;
-    count++;
-
-    a += ax;
-    b += bx;
-    
-    comingFrom = newComingFrom;
-  } while (a != startA || b != startB);
-
-  // check we come back through a valid input
-  if (!directions[grid[a][b]]?.[comingFrom]) {
-    return 0;
-  }
-
-  return count;
-};
-
-// every cell that isn't "#" has to end up on the loop
-const countPipeCells = (grid: Grid): number =>
-  Object.values(grid).reduce(
-    (prev, row) => prev + Object.values(row).filter((v) => v != "#").length,
-    0,
-  );
 
 const printTime = (grid: Grid): number => {
+  printGrid(grid)
   const cost = {
     "|": 2,
     "-": 3,
-    F: 5,
+    "F": 5,
     "7": 7,
-    L: 11,
-    J: 13,
+    "L": 11,
+    "J": 13,
   };
 
   let out = 0;
